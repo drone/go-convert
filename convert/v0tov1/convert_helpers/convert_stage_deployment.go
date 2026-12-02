@@ -77,15 +77,28 @@ func ConvertDeploymentService(src *v0.DeploymentService, ctx *StageConversionCon
 		return nil
 	}
 
+	with := convertServiceInputsToWith(src.ServiceInputs)
+
 	// For single service, return simple string reference
 	if src.ServiceRef != "" {
 		serviceItem := &v1.ServiceItem{
 			Id:   src.ServiceRef,
-			With: convertServiceInputsToWith(src.ServiceInputs),
+			With: with,
 			Ref:  src.GitBranch,
 		}
 		return &v1.ServiceRef{
 			Items:        v1.NewServiceItems([]*v1.ServiceItem{serviceItem}),
+			MultiService: false,
+		}
+	}
+
+	// Input sets often specify only serviceInputs (no serviceRef) because the
+	// parent pipeline already defines the service reference.
+	if with != nil {
+		return &v1.ServiceRef{
+			Items: v1.NewServiceItems([]*v1.ServiceItem{{
+				With: with,
+			}}),
 			MultiService: false,
 		}
 	}
