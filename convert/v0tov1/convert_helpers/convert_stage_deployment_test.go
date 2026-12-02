@@ -80,6 +80,12 @@ func TestConvertDeploymentService_ServiceInputsWithoutSpec(t *testing.T) {
 				ServiceInputs: tt.serviceInputs,
 			}
 			got := ConvertDeploymentService(src, NewStageConversionContext())
+			if tt.serviceRef == "" && tt.wantWith == nil {
+				if got != nil {
+					t.Fatalf("expected nil ServiceRef, got %#v", got)
+				}
+				return
+			}
 			if got == nil {
 				t.Fatal("expected non-nil ServiceRef")
 			}
@@ -91,6 +97,100 @@ func TestConvertDeploymentService_ServiceInputsWithoutSpec(t *testing.T) {
 				t.Errorf("With mismatch (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestConvertDeploymentService_ServiceInputsOnly(t *testing.T) {
+	f := &flexible.Field[v0.ServiceInputs]{}
+	f.Set(v0.ServiceInputs{
+		ServiceDefinition: map[string]interface{}{
+			"type": "Kubernetes",
+			"spec": map[string]interface{}{
+				"artifacts": map[string]interface{}{
+					"primary": map[string]interface{}{
+						"primaryArtifactRef": "NonProdGAR",
+					},
+				},
+			},
+		},
+	})
+
+	got := ConvertDeploymentService(&v0.DeploymentService{ServiceInputs: f}, NewStageConversionContext())
+	if got == nil {
+		t.Fatal("expected non-nil ServiceRef for serviceInputs-only")
+	}
+	items := got.ItemList()
+	if len(items) != 1 {
+		t.Fatalf("expected 1 service item, got %d", len(items))
+	}
+	if items[0].Id != "" {
+		t.Errorf("expected empty service id for inputs-only overlay, got %q", items[0].Id)
+	}
+	if items[0].With == nil {
+		t.Fatal("expected With to be set")
+	}
+}
+
+func TestConvertEnvironment_EnvironmentInputsOnly(t *testing.T) {
+	env := &v0.Environment{
+		EnvironmentInputs: map[string]interface{}{
+			"variables": []interface{}{
+				map[string]interface{}{
+					"name":  "namespace",
+					"type":  "String",
+					"value": "production",
+				},
+			},
+		},
+	}
+
+	got := ConvertEnvironment(env, NewStageConversionContext())
+	if got == nil {
+		t.Fatal("expected non-nil EnvironmentRef for environmentInputs-only")
+	}
+	items := got.ItemList()
+	if len(items) != 1 {
+		t.Fatalf("expected 1 environment item, got %d", len(items))
+	}
+	if items[0].Id != "" {
+		t.Errorf("expected empty environment id for inputs-only overlay, got %q", items[0].Id)
+	}
+	if items[0].Overrides == nil {
+		t.Fatal("expected overrides to be set")
+	}
+}
+
+func TestConvertEnvironment_InfrastructureInputsOnly(t *testing.T) {
+	env := &v0.Environment{
+		InfrastructureDefinitions: &flexible.Field[[]*v0.InfrastructureDefinition]{
+			Value: []*v0.InfrastructureDefinition{{
+				Identifier: "k8s_infra",
+				Inputs: map[string]interface{}{
+					"type": "KubernetesDirect",
+					"spec": map[string]interface{}{
+						"namespace": "production",
+					},
+				},
+			}},
+		},
+	}
+
+	got := ConvertEnvironment(env, NewStageConversionContext())
+	if got == nil {
+		t.Fatal("expected non-nil EnvironmentRef for infrastructure inputs-only")
+	}
+	items := got.ItemList()
+	if len(items) != 1 || items[0].Id != "" {
+		t.Fatalf("expected single item with empty id, got %#v", items)
+	}
+	if items[0].DeployTo == nil {
+		t.Fatal("expected deploy-to to be set")
+	}
+}
+
+func TestConvertEnvironment_NoRefNoInputs(t *testing.T) {
+	if got := ConvertEnvironment(&v0.Environment{}, NewStageConversionContext()); got != nil {
+		t.Fatalf("expected nil EnvironmentRef, got %#v", got)
 	}
 }
 

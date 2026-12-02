@@ -77,20 +77,20 @@ func ConvertDeploymentService(src *v0.DeploymentService, ctx *StageConversionCon
 		return nil
 	}
 
-	// For single service, return simple string reference
-	if src.ServiceRef != "" {
-		serviceItem := &v1.ServiceItem{
-			Id:   src.ServiceRef,
-			With: convertServiceInputsToWith(src.ServiceInputs),
-			Ref:  src.GitBranch,
-		}
-		return &v1.ServiceRef{
-			Items:        v1.NewServiceItems([]*v1.ServiceItem{serviceItem}),
-			MultiService: false,
-		}
+	with := convertServiceInputsToWith(src.ServiceInputs)
+	// Input sets may set only serviceInputs; the pipeline carries serviceRef.
+	if src.ServiceRef == "" && with == nil {
+		return nil
 	}
 
-	return nil
+	return &v1.ServiceRef{
+		Items: v1.NewServiceItems([]*v1.ServiceItem{{
+			Id:   src.ServiceRef,
+			With: with,
+			Ref:  src.GitBranch,
+		}}),
+		MultiService: false,
+	}
 }
 
 // ConvertDeploymentServices converts multiple v0 services to v1 ServiceRef
@@ -247,14 +247,10 @@ func ConvertEnvironment(src *v0.Environment, ctx *StageConversionContext) *v1.En
 		return nil
 	}
 
-	if src.EnvironmentRef == "" {
-		return nil
-	}
-
 	// If every non-null field on the single environment is the literal
 	// "<+input>" runtime input expression, collapse the whole items list
 	// into a single runtime input expression: items: <+input>
-	if isEnvironmentFullyRuntimeInput(src) {
+	if src.EnvironmentRef != "" && isEnvironmentFullyRuntimeInput(src) {
 		items := &flexible.Field[[]*v1.EnvironmentItem]{}
 		items.SetExpression(runtimeInputExpr)
 		return &v1.EnvironmentRef{
@@ -263,19 +259,31 @@ func ConvertEnvironment(src *v0.Environment, ctx *StageConversionContext) *v1.En
 		}
 	}
 
-	// Resolve deploy-to from both singular and plural infra definitions
 	deployTo := resolveEnvironmentDeployTo(src)
+	overrides := buildEnvironmentOverrides(src.EnvironmentInputs, src.ServiceOverrideInputs)
 
-	item := &v1.EnvironmentItem{
-		Id:        src.EnvironmentRef,
-		DeployTo:  deployTo,
-		Overrides: buildEnvironmentOverrides(src.EnvironmentInputs, src.ServiceOverrideInputs),
+	// Input sets may set only env/infra inputs; the pipeline carries environmentRef.
+	if src.EnvironmentRef == "" && !hasSingleEnvironmentOverlay(deployTo, overrides) {
+		return nil
 	}
 
 	return &v1.EnvironmentRef{
-		Items:    v1.NewEnvironmentItems([]*v1.EnvironmentItem{item}),
+		Items: v1.NewEnvironmentItems([]*v1.EnvironmentItem{{
+			Id:        src.EnvironmentRef,
+			DeployTo:  deployTo,
+			Overrides: overrides,
+		}}),
 		MultiEnv: false,
 	}
+}
+
+// hasSingleEnvironmentOverlay reports whether a v0 environment carries
+// deploy-to or override inputs worth emitting without an environmentRef.
+func hasSingleEnvironmentOverlay(deployTo interface{}, overrides map[string]interface{}) bool {
+	if len(overrides) > 0 {
+		return true
+	}
+	return deployTo != nil
 }
 
 // isEnvironmentFullyRuntimeInput reports whether every non-null/non-empty
