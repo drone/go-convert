@@ -7,6 +7,11 @@ PORT ?= 8090
 LOG_LEVEL ?= debug
 MAX_BATCH_SIZE ?= 100
 MAX_YAML_BYTES ?= 5242880
+# SPIRE mesh identity (inbound only). Off by default; see internal/mesh.
+MESH_IDENTITY_INBOUND_ENABLED ?= false
+MESH_IDENTITY_OUTBOUND_ENABLED ?= false
+MESH_IDENTITY_AUDIENCE ?= GoConvertService
+SPIFFE_ENDPOINT_SOCKET ?= unix:///run/spire/agent-sockets/spire-agent.sock
 
 # Default target
 .DEFAULT_GOAL := help
@@ -31,6 +36,10 @@ run: build
 	 LOG_LEVEL=$(LOG_LEVEL) \
 	 MAX_BATCH_SIZE=$(MAX_BATCH_SIZE) \
 	 MAX_YAML_BYTES=$(MAX_YAML_BYTES) \
+	 MESH_IDENTITY_INBOUND_ENABLED=$(MESH_IDENTITY_INBOUND_ENABLED) \
+	 MESH_IDENTITY_OUTBOUND_ENABLED=$(MESH_IDENTITY_OUTBOUND_ENABLED) \
+	 MESH_IDENTITY_AUDIENCE=$(MESH_IDENTITY_AUDIENCE) \
+	 SPIFFE_ENDPOINT_SOCKET=$(SPIFFE_ENDPOINT_SOCKET) \
 	 ./$(SERVICE_NAME)
 
 ## run-debug: Run the service with debug logging
@@ -44,12 +53,12 @@ run-info:
 ## test: Run all tests
 test:
 	@echo "Running tests..."
-	@go test -v ./service/... ./cmd/...
+	@go test -v ./service/... ./cmd/... ./internal/...
 
 ## test-coverage: Run tests with coverage
 test-coverage:
 	@echo "Running tests with coverage..."
-	@go test -v -coverprofile=coverage.out ./service/... ./cmd/...
+	@go test -v -coverprofile=coverage.out ./service/... ./cmd/... ./internal/...
 	@go tool cover -html=coverage.out -o coverage.html
 	@echo "Coverage report generated: coverage.html"
 
@@ -75,6 +84,10 @@ docker-run: docker-build
 		-e LOG_LEVEL=$(LOG_LEVEL) \
 		-e MAX_BATCH_SIZE=$(MAX_BATCH_SIZE) \
 		-e MAX_YAML_BYTES=$(MAX_YAML_BYTES) \
+		-e MESH_IDENTITY_INBOUND_ENABLED=$(MESH_IDENTITY_INBOUND_ENABLED) \
+		-e MESH_IDENTITY_OUTBOUND_ENABLED=$(MESH_IDENTITY_OUTBOUND_ENABLED) \
+		-e MESH_IDENTITY_AUDIENCE=$(MESH_IDENTITY_AUDIENCE) \
+		-e SPIFFE_ENDPOINT_SOCKET=$(SPIFFE_ENDPOINT_SOCKET) \
 		$(DOCKER_IMAGE)
 	@echo "Container started. Check logs with: make docker-logs"
 
@@ -87,6 +100,10 @@ docker-run-foreground: docker-build
 		-e LOG_LEVEL=$(LOG_LEVEL) \
 		-e MAX_BATCH_SIZE=$(MAX_BATCH_SIZE) \
 		-e MAX_YAML_BYTES=$(MAX_YAML_BYTES) \
+		-e MESH_IDENTITY_INBOUND_ENABLED=$(MESH_IDENTITY_INBOUND_ENABLED) \
+		-e MESH_IDENTITY_OUTBOUND_ENABLED=$(MESH_IDENTITY_OUTBOUND_ENABLED) \
+		-e MESH_IDENTITY_AUDIENCE=$(MESH_IDENTITY_AUDIENCE) \
+		-e SPIFFE_ENDPOINT_SOCKET=$(SPIFFE_ENDPOINT_SOCKET) \
 		$(DOCKER_IMAGE)
 
 ## docker-stop: Stop and remove Docker container
