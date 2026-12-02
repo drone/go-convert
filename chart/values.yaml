@@ -85,6 +85,19 @@ config:
   MAX_BATCH_SIZE: "100"
   MAX_YAML_BYTES: "1048576"
   LOG_LEVEL: "info"
+  # SPIRE mesh identity. Stage 0 prepares the socket only; both flags stay false
+  # until the code is deployed and QA turns inbound on.
+  MESH_IDENTITY_INBOUND_ENABLED: "false"
+  MESH_IDENTITY_OUTBOUND_ENABLED: "false"
+  MESH_IDENTITY_AUDIENCE: "GoConvertService"
+  SPIFFE_ENDPOINT_SOCKET: "unix:///run/spire/agent-sockets/spire-agent.sock"
 
-extraVolumes: []
-extraVolumeMounts: []
+extraVolumes:
+  - name: spire-agent-socket
+    hostPath:
+      path: /run/spire/agent-sockets
+      type: DirectoryOrCreate
+extraVolumeMounts:
+  - name: spire-agent-socket
+    mountPath: /run/spire/agent-sockets
+    readOnly: true
