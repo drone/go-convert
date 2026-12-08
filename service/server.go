@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/drone/go-convert/internal/mesh"
 	pb "github.com/drone/go-convert/proto"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/status"
@@ -20,11 +21,16 @@ type Server struct {
 	grpcServer *grpc.Server
 	grpcPort   int
 	logger     *slog.Logger
+	meshHolder *mesh.Holder
 }
 
 // NewServer builds a Server that listens on the given HTTP port and gRPC port,
 // applying middleware (recovery → requestID → logging) before the HTTP handlers.
-func NewServer(port, grpcPort, maxBatchSize int, maxYAMLBytes int64, logger *slog.Logger) *Server {
+//
+// meshHolder carries SPIRE mesh identity state for the gRPC server (see internal/mesh).
+// It is bootstrapped by the caller (cmd/server/main.go) so startup failures (e.g. a
+// missing audience when inbound is enabled) surface before any server starts listening.
+func NewServer(port, grpcPort, maxBatchSize int, maxYAMLBytes int64, logger *slog.Logger, meshHolder *mesh.Holder) *Server {
 	h := NewHandler(maxBatchSize, maxYAMLBytes, logger)
 	mux := buildMux(h)
 	wrapped := chain(mux,
@@ -33,13 +39,22 @@ func NewServer(port, grpcPort, maxBatchSize int, maxYAMLBytes int64, logger *slo
 		loggingMiddleware(logger),
 	)
 
-	gs := grpc.NewServer(grpc.UnaryInterceptor(grpcLoggingInterceptor(logger)))
+	gs := grpc.NewServer(
+		grpc.ChainUnaryInterceptor(
+			grpcLoggingInterceptor(logger),
+			mesh.UnaryServerInterceptor(meshHolder),
+		),
+		grpc.ChainStreamInterceptor(
+			mesh.StreamServerInterceptor(meshHolder),
+		),
+	)
 	pb.RegisterGoConvertServiceServer(gs, &GRPCHandler{})
 
 	return &Server{
 		logger:     logger,
 		grpcPort:   grpcPort,
 		grpcServer: gs,
+		meshHolder: meshHolder,
 		httpServer: &http.Server{
 			Addr:         fmt.Sprintf(":%d", port),
 			Handler:      wrapped,
@@ -73,6 +88,7 @@ func (s *Server) Start() error {
 
 // Stop gracefully shuts down both the gRPC and HTTP servers.
 func (s *Server) Stop(ctx context.Context) error {
+	defer mesh.CloseQuietly(s.meshHolder)
 	s.grpcServer.GracefulStop()
 	return s.httpServer.Shutdown(ctx)
 }
