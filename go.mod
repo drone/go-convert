@@ -1,6 +1,6 @@
 module github.com/drone/go-convert
 
-go 1.25.0
+go 1.26.0
 
 toolchain go1.26.5
 
@@ -16,7 +16,7 @@ require (
 	github.com/google/subcommands v1.2.0
 	github.com/gotidy/ptr v1.4.0
 	github.com/tidwall/gjson v1.17.1
-	golang.org/x/text v0.41.0
+	golang.org/x/text v0.43.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 
@@ -26,21 +26,21 @@ require (
 	google.golang.org/protobuf v1.36.11
 )
 
-require git0.harness.io/l7B_kbSEQD2wjrM7PShm5w/PROD/Harness_Commons/go-sdk/mesh v1.0.9
+require git0.harness.io/l7B_kbSEQD2wjrM7PShm5w/PROD/Harness_Commons/go-sdk/mesh v1.0.11
 
 require (
 	github.com/Microsoft/go-winio v0.6.2 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
-	github.com/go-jose/go-jose/v4 v4.1.4 // indirect
+	github.com/go-jose/go-jose/v4 v4.1.6 // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
 	github.com/prometheus/client_golang v1.24.1 // indirect
 	github.com/prometheus/client_model v0.6.2 // indirect
 	github.com/prometheus/common v0.70.1 // indirect
 	github.com/prometheus/procfs v0.21.1 // indirect
 	github.com/spiffe/go-spiffe/v2 v2.8.1 // indirect
-	golang.org/x/net v0.58.0 // indirect
-	golang.org/x/sys v0.47.0 // indirect
+	golang.org/x/net v0.62.0 // indirect
+	golang.org/x/sys v0.49.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260526163538-3dc84a4a5aaa // indirect
 )
 
