@@ -378,6 +378,141 @@ func TestApplyRefMappings_TemplateUsesRemapped_NoBranchEntry_NoRefAppended(t *te
 	}
 }
 
+func TestApplyRefMappings_TwoTemplateOccurrencesSameId_DifferentPins_EachGetsOwnBranch(t *testing.T) {
+	// templateRefs (identity) stays bare-keyed since both occurrences share one v1 id; only
+	// templateRefBranches needs composite keys to give each occurrence its own destination.
+	in := []byte("pipeline:\n" +
+		"  stages:\n" +
+		"    - template:\n" +
+		"        uses: T1@v1\n" +
+		"        ref: main\n" +
+		"    - template:\n" +
+		"        uses: T1@v1\n" +
+		"        ref: feat2\n")
+	out, err := ApplyRefMappings(in,
+		map[string]string{"T1": "T1_v1"}, nil,
+		map[string]string{"T1:main": "v1-migration", "T1:feat2": "feat2-migration"}, nil,
+	)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	s := string(out)
+	if !strings.Contains(s, "ref: v1-migration") {
+		t.Fatalf("expected first occurrence rewritten to v1-migration; got:\n%s", s)
+	}
+	if !strings.Contains(s, "ref: feat2-migration") {
+		t.Fatalf("expected second occurrence rewritten to feat2-migration; got:\n%s", s)
+	}
+}
+
+func TestApplyRefMappings_TwoChainOccurrencesSameId_DifferentPins_EachGetsOwnBranch(t *testing.T) {
+	in := []byte("pipeline:\n" +
+		"  stages:\n" +
+		"    - chain:\n" +
+		"        uses: org1/proj1/P1\n" +
+		"        ref: main\n" +
+		"    - chain:\n" +
+		"        uses: org1/proj1/P1\n" +
+		"        ref: feat2\n")
+	out, err := ApplyRefMappings(in,
+		nil, map[string]string{"P1": "org1/proj1/P1_v1"},
+		nil, map[string]string{"P1:main": "v1-migration", "P1:feat2": "feat2-migration"},
+	)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	s := string(out)
+	if !strings.Contains(s, "ref: v1-migration") {
+		t.Fatalf("expected first occurrence rewritten to v1-migration; got:\n%s", s)
+	}
+	if !strings.Contains(s, "ref: feat2-migration") {
+		t.Fatalf("expected second occurrence rewritten to feat2-migration; got:\n%s", s)
+	}
+}
+
+func TestApplyRefMappings_TemplatePinned_OnlyBareKeysSupplied_FallsBackToLegacyBehavior(t *testing.T) {
+	in := []byte("pipeline:\n  stages:\n    - template:\n        uses: T1@v1\n        ref: main\n")
+	out, err := ApplyRefMappings(in,
+		map[string]string{"T1": "T1_v1"}, nil,
+		map[string]string{"T1": "destBranch"}, nil,
+	)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	s := string(out)
+	if !strings.Contains(s, "uses: T1_v1@v1") {
+		t.Fatalf("expected 'uses: T1_v1@v1' in:\n%s", s)
+	}
+	if !strings.Contains(s, "ref: destBranch") {
+		t.Fatalf("expected bare-key fallback 'ref: destBranch' in:\n%s", s)
+	}
+}
+
+func TestApplyRefMappings_ChainPinned_OnlyBareKeysSupplied_FallsBackToLegacyBehavior(t *testing.T) {
+	in := []byte("pipeline:\n  stages:\n    - chain:\n        uses: org1/proj1/oldPipe\n        ref: main\n")
+	out, err := ApplyRefMappings(in,
+		nil, map[string]string{"oldPipe": "org1/proj1/newPipe"},
+		nil, map[string]string{"oldPipe": "destBranch"},
+	)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	s := string(out)
+	if !strings.Contains(s, "uses: org1/proj1/newPipe") {
+		t.Fatalf("expected chain uses rewritten via bare-key fallback; got:\n%s", s)
+	}
+	if !strings.Contains(s, "ref: destBranch") {
+		t.Fatalf("expected bare-key fallback 'ref: destBranch' in:\n%s", s)
+	}
+}
+
+func TestApplyRefMappings_CompositeKeysSupplied_UnpinnedOccurrence_FallsBackToBareKey(t *testing.T) {
+	in := []byte("pipeline:\n  stages:\n    - template:\n        uses: T1@v1\n")
+	out, err := ApplyRefMappings(in,
+		map[string]string{"T1": "T1_v1", "T1:main": "T1_v1"}, nil,
+		map[string]string{"T1": "destBranch", "T1:main": "v1-migration"}, nil,
+	)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	s := string(out)
+	if !strings.Contains(s, "uses: T1_v1@v1") {
+		t.Fatalf("expected 'uses: T1_v1@v1' in:\n%s", s)
+	}
+	if !strings.Contains(s, "ref: destBranch") {
+		t.Fatalf("expected bare-key branch 'ref: destBranch' for the unpinned occurrence; got:\n%s", s)
+	}
+	if strings.Contains(s, "ref: v1-migration") {
+		t.Fatalf("expected composite entry NOT applied to an unpinned occurrence; got:\n%s", s)
+	}
+}
+
+func TestApplyRefMappings_CompositeIdMapKeys_PipelineIdAndTriggerIdentifier_Unaffected(t *testing.T) {
+	in := []byte("pipeline:\n  id: oldId\n")
+	out, err := ApplyRefMappings(in,
+		nil, map[string]string{"oldId": "newId", "oldId:main": "wrongId"},
+		nil, nil,
+	)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !strings.Contains(string(out), "id: newId") {
+		t.Fatalf("expected pipeline.id rewritten via bare key; got:\n%s", string(out))
+	}
+
+	in2 := []byte("trigger:\n  pipelineIdentifier: oldPipe\n")
+	out2, err := ApplyRefMappings(in2,
+		nil, map[string]string{"oldPipe": "newPipe", "oldPipe:main": "wrongPipe"},
+		nil, nil,
+	)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !strings.Contains(string(out2), "pipelineIdentifier: newPipe") {
+		t.Fatalf("expected pipelineIdentifier rewritten via bare key; got:\n%s", string(out2))
+	}
+}
+
 func TestApplyRefMappings_TemplateBranch_KeyOrderIndependent(t *testing.T) {
 	// ref appears BEFORE uses in the source mapping (valid YAML; key
 	// order is caller's choice). The rewrite must still apply because

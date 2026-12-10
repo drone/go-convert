@@ -16,11 +16,11 @@ enum EntityType {
 message ConvertRequest {
   EntityType entity_type = 1;
   string yaml = 2;
-  map<string, string> template_ref_mapping = 3;
-  map<string, string> pipeline_ref_mapping = 4;
+  map<string, string> template_ref_mapping = 3; // Bare V0 id -> new id
+  map<string, string> pipeline_ref_mapping = 4; // Bare V0 id -> new id
   string context_pipeline_yaml = 5; // Optional v1 pipeline YAML for expression post-processing context for template/inputset/trigger conversion
-  map<string, string> template_ref_branch_mapping = 6; // Optional: original (V0) template identifier -> destination branch, applied to the sibling ref field of a remapped template.uses
-  map<string, string> pipeline_ref_branch_mapping = 7; // Optional: original (V0) pipeline identifier -> destination branch, applied to the sibling ref field of a remapped chain.uses
+  map<string, string> template_ref_branch_mapping = 6; // V0 id or "id:branch" -> dest branch (composite disambiguates same id, different pins)
+  map<string, string> pipeline_ref_branch_mapping = 7; // Same as template_ref_branch_mapping, for chain refs
 }
 
 // Severity classifies a converter message.
