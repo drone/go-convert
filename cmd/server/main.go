@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/drone/go-convert/internal/mesh"
 	"github.com/drone/go-convert/service"
 )
 
@@ -27,7 +28,21 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: logLevel}))
 	slog.SetDefault(logger)
 
-	srv := service.NewServer(httpPort, grpcPort, maxBatchSize, maxYAMLBytes, logger)
+	// SPIRE mesh identity (inbound only; go-convert makes no outbound Harness calls).
+	// Fully opt-in: with MESH_IDENTITY_INBOUND_ENABLED/OUTBOUND_ENABLED both false (the
+	// default), this returns a noop holder and the gRPC server behaves exactly as before.
+	meshHolder, err := mesh.BootstrapFromEnv(context.Background(), mesh.ServiceGoConvert)
+	if err != nil {
+		logger.Error("failed to bootstrap mesh identity", "err", err)
+		os.Exit(1)
+	}
+	logger.Info("mesh identity bootstrapped",
+		"inbound", meshHolder.InboundEnabled(),
+		"outbound", meshHolder.OutboundEnabled(),
+		"audience", mesh.ServiceGoConvert,
+	)
+
+	srv := service.NewServer(httpPort, grpcPort, maxBatchSize, maxYAMLBytes, logger, meshHolder)
 
 	// Start gRPC server in a separate goroutine.
 	go func() {

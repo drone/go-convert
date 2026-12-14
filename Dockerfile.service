@@ -1,5 +1,12 @@
 FROM harness0.harness.io/oci/docker_artifacts/golang:1.26.5-alpine AS builder
 WORKDIR /app
+
+# Configure Go + git for the private git0.harness.io/.../go-sdk/mesh module.
+ENV GOPRIVATE=git0.harness.io,github.com/harness/*
+ARG HARNESS_CODE_SECRET_HARNESS0
+RUN apk add --no-cache git \
+    && echo "machine git0.harness.io login git password ${HARNESS_CODE_SECRET_HARNESS0}" >> ~/.netrc
+
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
