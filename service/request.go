@@ -4,16 +4,10 @@ package service
 type ConvertRequest struct {
 	YAML string `json:"yaml"`
 
-	// TemplateRefMapping rewrites template references in the converted
-	// output. Applied to `template.uses` (the ref portion of
-	// "ref@version"), and to legacy `templateRef` / `template_ref` keys.
+	// TemplateRefMapping: bare V0 id -> new id, applied to template.uses.
 	TemplateRefMapping map[string]string `json:"template_ref_mapping,omitempty"`
 
-	// PipelineRefMapping rewrites pipeline identifiers in the converted
-	// output. Applied to `pipeline.id`, to the pipeline segment of a
-	// `chain.uses` value ("org/project/pipeline"), and to a trigger's
-	// `pipelineIdentifier`. For triggers, the map is also applied
-	// recursively to the embedded `inputYaml`.
+	// PipelineRefMapping: bare V0 id -> new id, applied to chain.uses, pipeline.id, pipelineIdentifier.
 	PipelineRefMapping map[string]string `json:"pipeline_ref_mapping,omitempty"`
 
 	// ContextPipelineYAML is an optional v1 pipeline YAML used as expression
@@ -22,20 +16,11 @@ type ConvertRequest struct {
 	// the pipeline endpoint; if empty, postprocess runs without FQN context.
 	ContextPipelineYAML string `json:"context_pipeline_yaml,omitempty"`
 
-	// TemplateRefBranchMapping rewrites the destination branch of a
-	// remapped template reference: keyed by the same original (V0)
-	// identifier as TemplateRefMapping, value is the destination branch
-	// name. Applied to the sibling `ref` key of a `template.uses`
-	// entry that was also rewritten via TemplateRefMapping. An identifier
-	// with no entry here keeps its source branch unchanged.
+	// TemplateRefBranchMapping: V0 id or "id:branch" -> destination branch for template `ref:`. The
+	// composite form disambiguates two uses of the same id pinned to different branches.
 	TemplateRefBranchMapping map[string]string `json:"template_ref_branch_mapping,omitempty"`
 
-	// PipelineRefBranchMapping rewrites the destination branch of a
-	// remapped chain reference: keyed by the same original (V0) identifier
-	// as PipelineRefMapping, value is the destination branch name. Applied
-	// to the sibling `ref` key of a `chain.uses` entry that was also
-	// rewritten via PipelineRefMapping. An identifier with no entry here
-	// keeps its source branch unchanged.
+	// PipelineRefBranchMapping: same as TemplateRefBranchMapping, for chain `ref:`.
 	PipelineRefBranchMapping map[string]string `json:"pipeline_ref_branch_mapping,omitempty"`
 }
 

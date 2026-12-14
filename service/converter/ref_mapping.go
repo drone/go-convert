@@ -22,6 +22,11 @@ import (
 //     template or chain block is overwritten with that branch; otherwise
 //     it's left untouched.
 //
+// templateRefs/pipelineRefs are always keyed by the bare V0 id. templateRefBranches/
+// pipelineRefBranches additionally accept a composite "id:pin" key (pin from the block's
+// pre-rewrite `ref:` sibling) to give two occurrences of the same id, pinned to different
+// branches, two different destinations; composite is tried first, then bare (effectiveKey).
+//
 // The trigger-embedded `inputYaml` scalar is itself a v1 YAML fragment; this
 // function recurses into it so a single top-level call rewrites both the
 // trigger wrapper and its nested pipeline inputs.
@@ -54,10 +59,12 @@ func applyRefsWalk(node *yaml.Node, parentKey, grandparentKey string, templateRe
 		}
 
 	case yaml.MappingNode:
+		pin := existingPin(node, parentKey) // V0 branch pin for composite map lookup
+
 		// Resolve the destination branch (if any) for this node's "uses"
 		// entry up front, so the ref rewrite below doesn't depend on key
 		// order within the node.
-		resolvedBranch := resolveBranchForUses(node, parentKey, templateRefs, pipelineRefs, templateRefBranches, pipelineRefBranches)
+		resolvedBranch := resolveBranchForUses(node, parentKey, pin, templateRefs, pipelineRefs, templateRefBranches, pipelineRefBranches)
 		branchKeySeen := false
 
 		for i := 0; i+1 < len(node.Content); i += 2 {
@@ -133,10 +140,41 @@ func applyRefsWalk(node *yaml.Node, parentKey, grandparentKey string, templateRe
 	}
 }
 
-// resolveBranchForUses returns the destination branch for this node's "uses"
-// entry (template or chain), or "" if there's no "uses" entry, no matching
-// id-mapping entry, or no branch-mapping entry.
-func resolveBranchForUses(node *yaml.Node, parentKey string, templateRefs, pipelineRefs, templateRefBranches, pipelineRefBranches map[string]string) string {
+// existingPin returns the pre-rewrite `ref:` value on a template/chain block, or "" if unpinned.
+func existingPin(node *yaml.Node, parentKey string) string {
+	if parentKey != "template" && parentKey != "chain" {
+		return ""
+	}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		keyNode := node.Content[i]
+		valueNode := node.Content[i+1]
+		if keyNode.Kind == yaml.ScalarNode && keyNode.Value == "ref" && valueNode.Kind == yaml.ScalarNode {
+			return valueNode.Value
+		}
+	}
+	return ""
+}
+
+// effectiveKey prefers "id:pin" when present in idMap, else bare id.
+func effectiveKey(id, pin string, idMap map[string]string) string {
+	if pin == "" {
+		return id
+	}
+	composite := id + ":" + pin
+	if _, ok := idMap[composite]; ok {
+		return composite
+	}
+	return id
+}
+
+// resolveBranchForUses returns the destination branch for this node's "uses" entry (template or
+// chain), or "" if there's no "uses" entry, the ref wasn't remapped (no bare-id entry in
+// templateRefs/pipelineRefs), or there's no branch-mapping entry. The id-mapping check is always
+// bare (templateRefs/pipelineRefs never use composite keys); only the branch-mapping lookup is
+// composite-aware (via effectiveKey against templateRefBranches/pipelineRefBranches), so two
+// occurrences of the same id, pinned to different branches, can resolve different destinations
+// even though they share one (bare) id-mapping entry.
+func resolveBranchForUses(node *yaml.Node, parentKey, pin string, templateRefs, pipelineRefs, templateRefBranches, pipelineRefBranches map[string]string) string {
 	if parentKey != "template" && parentKey != "chain" {
 		return ""
 	}
@@ -154,13 +192,14 @@ func resolveBranchForUses(node *yaml.Node, parentKey string, templateRefs, pipel
 				ref = ref[:idx]
 			}
 			if _, ok := templateRefs[ref]; ok {
-				return templateRefBranches[ref]
+				return templateRefBranches[effectiveKey(ref, pin, templateRefBranches)]
 			}
 		case "chain":
 			parts := strings.Split(valueNode.Value, "/")
 			if len(parts) == 3 {
-				if _, ok := pipelineRefs[parts[2]]; ok {
-					return pipelineRefBranches[parts[2]]
+				id := parts[2]
+				if _, ok := pipelineRefs[id]; ok {
+					return pipelineRefBranches[effectiveKey(id, pin, pipelineRefBranches)]
 				}
 			}
 		}
@@ -171,9 +210,7 @@ func resolveBranchForUses(node *yaml.Node, parentKey string, templateRefs, pipel
 	return ""
 }
 
-// remapTemplateUses rewrites a `uses:` value of the form "ref" or
-// "ref@version". Only the ref portion is looked up in the mapping; the
-// "@version" suffix (if present) is preserved verbatim.
+// remapTemplateUses rewrites the bare ref portion of `uses`; keeps the @version suffix.
 func remapTemplateUses(value string, templateRefs map[string]string) string {
 	if len(templateRefs) == 0 || value == "" {
 		return value
@@ -190,12 +227,7 @@ func remapTemplateUses(value string, templateRefs map[string]string) string {
 	return value
 }
 
-// remapChainUses rewrites a chain `uses:` value of the form
-// "org/project/pipeline". A full-value match is tried first (so callers can
-// remap by fully-qualified ref); if that fails, the third segment (pipeline
-// identifier) is looked up independently. In both cases the mapping value is
-// used verbatim as the fully-qualified replacement (it already carries the
-// org/project prefix).
+// remapChainUses rewrites chain `uses` by the bare pipeline segment; value is fully-qualified.
 func remapChainUses(value string, pipelineRefs map[string]string) string {
 	if len(pipelineRefs) == 0 || value == "" {
 		return value
